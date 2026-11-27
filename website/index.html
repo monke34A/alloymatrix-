@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>AlloyMatrix</title>
+<meta name="description" content="Clustering 1,548 engineering alloys by mechanical property, with a weighted decision matrix for shortlisting materials for turbine, engine and heavy-machinery parts.">
+<meta property="og:title" content="AlloyMatrix">
+<meta property="og:description" content="Property clusters and a weighted decision matrix for shortlisting engineering alloys.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%231f4f8f'/%3E%3Cpath d='M8 24 16 8l8 16M11.5 18h9' fill='none' stroke='%23fff' stroke-width='2.6'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Condensed:wght@500;600&family=IBM+Plex+Sans:wght@400;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+
+<nav class="top gut" aria-label="Sections">
+  <div class="inner">
+    <a class="brand" href="#top"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="4" fill="var(--accent)"/><path d="M8 24 16 8l8 16M11.5 18h9" fill="none" stroke="var(--paper)" stroke-width="2.6"/></svg><span>AlloyMatrix</span></a>
+    <ul>
+      <li><a class="l" href="#background">Background</a></li>
+      <li><a class="l" href="#data">Data</a></li>
+      <li><a class="l" href="#clusters">Clusters</a></li>
+      <li><a class="l" href="#selector">Selector</a></li>
+      <li><a class="l" href="#method">Method</a></li>
+    </ul>
+  </div>
+</nav>
+
+<header class="hero gut" id="top">
+  <div class="inner">
+    <div>
+      <p class="docline">Technical note · November 2026</p>
+      <h1>Alloy selection by mechanical property</h1>
+      <p class="lead">A study of 1,548 engineering metals grouped by how they behave under load, and a tool that ranks them against the requirements of a specific part.</p>
+      <div class="cta">
+        <a class="btn pri" href="#selector">Open the material selector</a>
+        <a class="textlink" href="#clusters">See the clusters</a>
+      </div>
+      <dl class="facts">
+        <dt>Dataset</dt><dd id="f-data">1,548 wrought and cast metals</dd>
+        <dt>Standards</dt><dd>ANSI, DIN, GOST, CSN, EN, ISO, BS, JIS</dd>
+        <dt>Properties</dt><dd>Su, Sy, A5, HB, E, G, μ, ρ</dd>
+        <dt>Grouping</dt><dd>K-Means, k = 6; PCA and t-SNE projections</dd>
+        <dt>Ranking</dt><dd>Weighted sum model and TOPSIS</dd>
+      </dl>
+    </div>
+    <figure>
+      <div class="fig"><canvas id="ashby" aria-label="t-SNE map of every material, coloured by cluster"></canvas></div>
+      <figcaption><b>Figure 1.</b> All 1,548 materials projected to two dimensions with t-SNE. Colour shows the K-Means cluster each one was assigned to.</figcaption>
+    </figure>
+  </div>
+</header>
+
+<main>
+<section class="sec gut" id="background">
+  <div class="inner">
+    <div class="sec-head">
+      <h2>Background</h2>
+    </div>
+    <div class="ps">
+      <div class="prose">
+        <p>Parts for gas turbines, reciprocating engines and heavy plant are specified against a small set of mechanical requirements: strength under static and cyclic load, stiffness, ductility, surface hardness and mass. Turning those requirements into a material choice usually means working through handbooks and supplier datasheets, where one alloy can appear under several national designations and with properties reported in different ways.</p>
+        <p>This note looks at the problem from two directions. The first is grouping. Once every material is put on a common scale, which ones behave alike? K-Means clustering answers that without being told the metallurgical family, which makes the result a useful check on the data as well as a map of it.</p>
+        <p>The second is selection. For a given part, the engineer sets how much each property matters and any hard limits. A weighted decision matrix removes the materials that fail a limit and ranks the rest, so the starting point is a short, explainable list instead of a blank page.</p>
+        <p>The scope is the room-temperature mechanical data in the source tables. Creep, fatigue, oxidation, corrosion and cost are not covered, so the ranking is a shortlist to take into detailed design checks, not a final specification.</p>
+      </div>
+      <div class="panel">
+        <p class="lbl">Approach</p>
+        <ol class="steps">
+          <li><div><b>Clean the source data</b><span>Convert text values, remove impossible entries, correct typos</span></div></li>
+          <li><div><b>Fill missing values</b><span>Within each material family, using KNN and a strength–hardness fit</span></div></li>
+          <li><div><b>Group with K-Means</b><span>Number of clusters chosen from inertia and silhouette score</span></div></li>
+          <li><div><b>Project and interpret</b><span>PCA and t-SNE views, cluster profiles, comparison with families</span></div></li>
+          <li><div><b>Rank for a part</b><span>Weights and limits, scored with WSM or TOPSIS</span></div></li>
+        </ol>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="sec gut" id="data">
+  <div class="inner">
+    <div class="sec-head">
+      <h2>Data preparation</h2>
+      <p class="lead" id="data-lead"></p>
+    </div>
+    <div class="two">
+      <div class="panel">
+        <p class="lbl">Issues found and how they were corrected <small>(rows affected)</small></p>
+        <ul class="fixes" id="fixes"></ul>
+      </div>
+      <div style="display:grid;gap:22px;align-content:start">
+        <div class="panel">
+          <p class="lbl">Missing values in the source data</p>
+          <div class="bars" id="missing"></div>
+          <p class="note">pH and HV are nearly empty and were dropped. Elongation and Brinell hardness are needed for selection, so the gaps were filled.</p>
+        </div>
+        <figure class="panel">
+          <canvas id="imp" style="height:230px" aria-label="Hardness against tensile strength, measured and imputed points"></canvas>
+          <figcaption><b>Figure 2.</b> Brinell hardness against tensile strength. Filled-in values (orange) follow the same trend as measured ones (blue). Copper and magnesium alloys had no hardness data, so they use the standard approximation Su ≈ 3.45 × HB.</figcaption>
+        </figure>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="sec gut" id="clusters">
+  <div class="inner">
+    <div class="sec-head">
+      <h2>Property clusters</h2>
+      <p class="lead">Each material is described by eight properties: tensile and yield strength, elongation, hardness, Young's and shear modulus, Poisson's ratio and density. Strength, hardness and elongation are log-transformed, all eight are standardised, and K-Means groups the result. No family labels were used, yet each cluster maps closely onto a recognisable family of alloys.</p>
+    </div>
+    <div style="display:grid;gap:22px">
+      <figure class="panel">
+        <div class="row between">
+          <p class="lbl" id="proj-lbl">Projection</p>
+          <div class="seg" role="group" aria-label="Projection">
+            <button id="p-pca" aria-pressed="true">PCA</button><button id="p-tsne" aria-pressed="false">t-SNE</button>
+          </div>
+        </div>
+        <div class="mapwrap"><canvas id="scatter" style="height:440px" aria-label="Materials projected to two dimensions, coloured by cluster"></canvas><div id="tip" hidden></div></div>
+        <div class="legend" id="legend"></div>
+        <figcaption><b>Figure 3.</b> Hover over a point to see the material. Click a cluster in the key to hide or show it.</figcaption>
+      </figure>
+      <div class="cards" id="ccards"></div>
+      <div class="two">
+        <figure class="panel">
+          <p class="lbl">Choosing the number of clusters</p>
+          <canvas id="kchart" style="height:300px" aria-label="Inertia and silhouette score for k from 2 to 10"></canvas>
+          <figcaption><b>Figure 4.</b> The shaded column is k = 6. Two clusters score best on silhouette but only separate ferrous from non-ferrous metals. Six keeps a similar score (0.43), sits at the bend in the inertia curve, and splits high-strength aluminium (7xxx, 2xxx) from the softer grades.</figcaption>
+        </figure>
+        <div class="panel">
+          <p class="lbl">Clusters against material family</p>
+          <div class="tbl" id="xtab"></div>
+          <p class="note">Families were assigned afterwards from each material's description. Most counts fall in a single column per row, which shows the clusters follow real metallurgical groupings.</p>
+        </div>
+      </div>
+      <div class="panel">
+        <p class="lbl">Median properties by cluster</p>
+        <div class="tbl heat" id="profile"></div>
+        <p class="note">Shading shows how far each median sits above (orange) or below (blue) the median of the whole dataset.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="sec gut" id="selector">
+  <div class="inner">
+    <div class="sec-head">
+      <h2>Material selector</h2>
+      <p class="lead">Describe the part in a sentence, or start from one of the typical applications. Each property gets an importance from 0 to 5 and, if needed, a minimum or maximum. Materials outside any limit are excluded and the rest are ranked as you change the inputs.</p>
+    </div>
+    <div class="asst">
+      <div class="panel" aria-label="Requirement">
+        <div style="display:grid;gap:8px">
+          <label class="lbl" for="req">Requirement</label>
+          <textarea id="req">lightweight aerospace bracket, yield above 250 MPa, must be ductile</textarea>
+          <div class="row"><button class="btn dark" id="parse">Rank materials</button></div>
+          <p class="parsed" id="parsed"></p>
+        </div>
+        <div style="display:grid;gap:8px">
+          <p class="lbl">Typical applications</p>
+          <div class="chips" id="presets"></div>
+          <p class="note" id="pnote"></p>
+        </div>
+        <div>
+          <p class="lbl">Property weights and limits</p>
+          <div id="crits"></div>
+        </div>
+        <div style="display:grid;gap:8px">
+          <p class="lbl">Material family</p>
+          <div class="chips" id="fams"></div>
+          <p class="note">Leave all unselected to include every family.</p>
+        </div>
+      </div>
+      <div style="display:grid;gap:22px;min-width:0">
+        <div class="panel">
+          <div class="row between">
+            <p class="lbl">Ranking</p>
+            <div class="seg" role="group" aria-label="Scoring method">
+              <button id="m-wsm" aria-pressed="true">Weighted sum</button><button id="m-topsis" aria-pressed="false">TOPSIS</button>
+            </div>
+          </div>
+          <div class="summary" id="summary"></div>
+          <div style="display:grid;gap:7px"><div class="wbar" id="wbar"></div><div class="wleg" id="wleg"></div></div>
+          <div class="tbl" id="rank"></div>
+        </div>
+        <div class="panel">
+          <p class="lbl">Score breakdown</p>
+          <div id="why"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="sec gut" id="method">
+  <div class="inner">
+    <div class="sec-head">
+      <h2>Method and limitations</h2>
+    </div>
+    <div class="two">
+      <div class="panel">
+        <p class="lbl">Weighted sum model</p>
+        <div class="formula">wᵢ = importanceᵢ / Σ importance
+xᵢ = (valueᵢ − min) / (max − min)       higher is better
+xᵢ = 1 − (valueᵢ − min) / (max − min)   lower is better (density)
+Score = 100 · Σ wᵢ · xᵢ</div>
+        <p class="lbl">TOPSIS</p>
+        <div class="formula">vᵢⱼ = wⱼ · xᵢⱼ / √Σ xᵢⱼ²
+D⁺ = distance to the ideal point,  D⁻ = distance to the worst
+Score = 100 · D⁻ / (D⁺ + D⁻)</div>
+        <p class="note">For the heavy-machinery case the two methods give similar orderings (Spearman ρ ≈ 0.80 over the top 20). Varying the turbine-shaft weights by ±20 % left the first choice unchanged in all 200 trials.</p>
+      </div>
+      <div class="panel">
+        <p class="lbl">Limitations</p>
+        <ul class="plain">
+          <li>The source data has no thermal conductivity, creep, fatigue, corrosion or cost figures. These usually decide turbine materials, so treat the ranking as a first cut.</li>
+          <li>About 70 % of hardness values are estimated from tensile strength.</li>
+          <li>Density and elastic moduli are often given as one nominal value per family. They separate families well but do little to rank grades within one.</li>
+          <li>The sentence parser works on keywords. Check the weights and limits it sets before relying on the result.</li>
+        </ul>
+        <p class="lbl">Next steps</p>
+        <p class="note">Add high-temperature and cost data, and learn the weights from past selection decisions with a supervised model.</p>
+      </div>
+    </div>
+    <div style="margin-top:30px;display:grid;gap:12px">
+      <p class="lbl">Files</p>
+      <div class="dl">
+        <a href="https://github.com/monke34A/alloymatrix-" target="_blank" rel="noopener"><b>Source code</b><span>GitHub repository: Python module, Streamlit app, this site</span></a>
+        <a href="https://github.com/monke34A/alloymatrix-/blob/main/Material_Selection_AI.ipynb" target="_blank" rel="noopener"><b>Notebook</b><span>Full analysis with outputs, .ipynb</span></a>
+        <a href="https://github.com/monke34A/alloymatrix-/blob/main/materials_clustered.csv" target="_blank" rel="noopener"><b>Cleaned data</b><span>With cluster labels and coordinates, .csv</span></a>
+        <a href="https://github.com/monke34A/alloymatrix-/blob/main/Data.csv" target="_blank" rel="noopener"><b>Source data</b><span>Original Kaggle materials table, .csv</span></a>
+      </div>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer class="gut"><div class="inner row between"><span>AlloyMatrix · 2026</span><span>Python, scikit-learn and plain JavaScript</span></div></footer>
+
+<script src="assets/app.js"></script>
+</body>
+</html>
