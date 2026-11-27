@@ -79,7 +79,7 @@ First choice for each application preset (Weighted Sum Model):
 | Springs | SAE 9255 steel, tempered at 400 °F |
 | Bushings / bearings | Copper alloy C52400 (phosphor bronze) |
 
-I ran two checks on the ranking:
+Two checks on the ranking:
 - **Weight sensitivity:** varying the turbine-shaft weights randomly by ±20 % left the first choice unchanged in 200 of 200 trials.
 - **Agreement between methods:** for the heavy-machinery case, the WSM and TOPSIS orderings agree with Spearman ρ ≈ 0.80 over the top 20.
 
